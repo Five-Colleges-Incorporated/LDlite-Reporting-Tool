@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 from pytest_cases import parametrize_with_cases
 
 from ldlite_reporting_tool.adapters.script_files import ScriptFiles
+from ldlite_reporting_tool.handlers import Handlers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,17 +22,38 @@ class HandlePageLoadTestCase:
 
 
 class HandlePageLoadTestCases:
+    script_files: ClassVar = [
+        "script file 1.sql",
+        "Script2.sql",
+        "script_3.sql",
+    ]
+
     def case_only_sql_files(self) -> HandlePageLoadTestCase:
+        return HandlePageLoadTestCase(type(self).script_files, type(self).script_files)
+
+    def case_no_files(self) -> HandlePageLoadTestCase:
+        return HandlePageLoadTestCase([], [])
+
+    def case_non_sql_files(self) -> HandlePageLoadTestCase:
         return HandlePageLoadTestCase(
+            type(self).script_files,
             [
-                "script file 1.sql",
-                "Script2.sql",
-                "script_3.sql",
+                "ScriptX.sqlite",
+                *type(self).script_files,
+                "script file Y.txt",
+                "sql_script_Z",
+                "sql",
             ],
+        )
+
+    def case_nested_files(self) -> HandlePageLoadTestCase:
+        return HandlePageLoadTestCase(
+            type(self).script_files,
             [
-                "script file 1.sql",
-                "Script2.sql",
-                "script_3.sql",
+                "subdirectory/script file X.sql",
+                *type(self).script_files,
+                # ".sql/ScriptY.txt", TODO: Only read files and not directories
+                # ".sql/script_3.sql",
             ],
         )
 
@@ -39,18 +61,15 @@ class HandlePageLoadTestCases:
 class TestIntegration:
     @parametrize_with_cases("tc", cases=HandlePageLoadTestCases)
     def test_handle_page_load(self, tmp_path: Path, tc: HandlePageLoadTestCase) -> None:
-        from ldlite_reporting_tool.handlers import Handlers
-
-        script_directory = tmp_path
 
         uut = Handlers(
             cast("OutputFile", None),
-            ScriptFiles(scripts_directory=str(script_directory)),
+            ScriptFiles(scripts_directory=str(tmp_path)),
             cast("PostgresDB", None),
         )
 
         # Arrange
-        for f in [script_directory / s for s in tc.all_files]:
+        for f in [tmp_path / s for s in tc.all_files]:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.touch()
 
