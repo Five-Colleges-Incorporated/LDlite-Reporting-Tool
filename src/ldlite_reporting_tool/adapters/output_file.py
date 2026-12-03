@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from collections.abc import Iterator, Buffer
 
 class OutputFile:
     def __init__(self, out_file_directory: str): 
