@@ -251,7 +251,7 @@ class ActionMenu:
                 entry = ttk.Entry(
                     master=self.act_menu, font="TkDefaultFont 10", width=41
                 )
-                if param.default is not None:
+                if param.default != "":
                     entry.insert(0, param.default)
                 self.param_objects.append(
                     {
@@ -272,13 +272,17 @@ class ActionMenu:
                 entry = DateEntry(
                     master=self.act_menu, width=45, date_pattern="YYYY-MM-DD"
                 )
-                if param.default is not None:
+                if param.default != "":
                     entry.set_date(param.default)
+                    default = param.default
+                else:
+                    default = None
+                    
                 self.param_objects.append(
                     {
                         "label": label,
                         "entry": entry,
-                        "value": param.default,
+                        "value": default,
                         "definition": param,
                     }
                 )

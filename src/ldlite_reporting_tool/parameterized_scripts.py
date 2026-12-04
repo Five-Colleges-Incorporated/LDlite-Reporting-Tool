@@ -8,7 +8,7 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, LiteralString, cast
+from typing import LiteralString, cast
 
 
 class ParameterType(StrEnum):
@@ -38,7 +38,7 @@ class ParameterDefinition:
         Indicates if the parameter is required. True by default.
     selectable_values : list[str] | None
         List of possible values for dropdown parameters. None for other parameter types.
-    default : any
+    default : str
         Default value to be assigned to the field.
 
     Methods:
@@ -52,7 +52,7 @@ class ParameterDefinition:
     defined_type: ParameterType
     description: str
     selectable_values: list[str]
-    default: Any
+    default: str = ""
     required: bool = True
 
     def __lt__(self, val: ParameterDefinition) -> bool:
@@ -80,7 +80,7 @@ class TextParameterDefinition(ParameterDefinition):
         Indicates if the parameter is required. True by default.
     selectable_values : None
         List of possible values for dropdown parameters. None for other parameter types.
-    default : any
+    default : str
         Default value to be assigned to the field.
 
     Methods:
@@ -88,8 +88,6 @@ class TextParameterDefinition(ParameterDefinition):
     validate(val: ParameterValue) -> ParameterValidationError
         Verify that the provided parameter value is a non-empty string.
     """
-
-    default: str = ""
 
     def validate(self, val: ParameterValue) -> ParameterValidationError | None:
         """Verify that the provided parameter value is a non-empty string.
@@ -123,7 +121,7 @@ class DateParameterDefinition(ParameterDefinition):
         Indicates if the parameter is required. True by default.
     selectable_values : None
         List of possible values for dropdown parameters. None for other parameter types.
-    default : any
+    default : str
         Default value to be assigned to the field.
 
     Methods:
@@ -131,8 +129,6 @@ class DateParameterDefinition(ParameterDefinition):
     validate(val: ParameterValue) -> ParameterValidationError
         Verify that the provided parameter value representats a valid date.
     """
-
-    default: None
 
     def validate(self, val: ParameterValue) -> ParameterValidationError | None:
         """Verify that the provided parameter value representats a valid date.
@@ -165,7 +161,7 @@ class FileParameterDefinition(ParameterDefinition):
         Indicates if the parameter is required. True by default.
     selectable_values : None
         List of possible values for dropdown parameters. None for other parameter types.
-    default : any
+    default : str
         Default value to be assigned to the field.
 
     Methods:
@@ -173,8 +169,6 @@ class FileParameterDefinition(ParameterDefinition):
     validate(val: ParameterValue) -> ParameterValidationError
         Verify provided parameter value is a non-empty path to an existing file.
     """
-
-    default: str = ""
 
     def validate(self, val: ParameterValue) -> ParameterValidationError | None:
         """Verify provided parameter value is a non-empty path to an existing file.
@@ -209,7 +203,7 @@ class DropdownParameterDefinition(ParameterDefinition):
         Indicates if the parameter is required. True by default.
     selectable_values : list[str]
         List of possible values for dropdown parameters. None for other parameter types.
-    default : any
+    default : str
         Default value to be assigned to the field.
 
     Methods:
@@ -217,9 +211,6 @@ class DropdownParameterDefinition(ParameterDefinition):
     validate(val: ParameterValue) -> ParameterValidationError
         Verify provided parameter value is among the list of selectable values.
     """
-
-    default: str
-    selectable_values: list[str]
 
     def validate(self, val: ParameterValue) -> ParameterValidationError | None:
         """Verify provided parameter value is among the list of selectable values.
@@ -236,12 +227,13 @@ class ParamDefFactory:
 
     Attributes:
     ----------
-    _param_defs : ClassVar[dict[ParameterType, ParameterDefinition.__subclasses__]]
+    _param_defs : MappingProxyType[ParameterType, TextParameterDefinition|
+    DateParameterDefinition | FileParameterDefinition DropdownParameterDefinition]
         A dict mapping between ParameterType values and ParameterDefinition subclasses.
 
     Methods:
     -------
-    create_param_def(param_string: str, index: int) -> ParameterDefinition
+    create_param_def(param_string: str, index: int) -> TextParameterDefinition|DateParameterDefinition | DropdownParameterDefinition | FileParameterDefinition
         Takes a parameter string and index and returns a ParameterDefinition of the
         appropriate subclass
     """
@@ -278,14 +270,8 @@ class ParamDefFactory:
 
             if len(param_split) > default_index:
                 default = param_split[default_index]
-            elif param_class in (TextParameterDefinition, DropdownParameterDefinition,
-                                 FileParameterDefinition):
-                default = ""
-            elif param_class == DateParameterDefinition:
-                default = None
             else:
-                msg = f"Unknown parameter type {param_split[1]}."
-                raise ValueError(msg)
+                default = ""
 
             return param_class(
                 arg_name=param_string,
