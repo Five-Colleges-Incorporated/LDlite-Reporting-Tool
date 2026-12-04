@@ -4,7 +4,7 @@ import logging
 from contextlib import contextmanager
 
 import psycopg as postgres
-from psycopg import Copy
+from psycopg import Copy, sql
 from typing_extensions import Generator
 
 from ldlite_reporting_tool.parameterized_scripts import (
@@ -75,13 +75,12 @@ class PostgresDB:
         logger.info("Streaming results of query command")
         command = commands[-1].strip(";").strip()
         try:
+            cmd_sql = (sql.SQL("COPY (")
+                    + sql.SQL(command)
+                    + sql.SQL(") TO STDOUT WITH (FORMAT CSV, HEADER, DELIMITER '\t');"))
             with (
                 postgres.ClientCursor(self._conn) as cur,
-                cur.copy(
-                    f"""COPY ({command}) TO STDOUT WITH
-                        (FORMAT CSV, HEADER, DELIMITER '\t');""",
-                    param_dict,
-                ) as results,
+                cur.copy(cmd_sql, param_dict) as results
             ):
                 yield results
         finally:

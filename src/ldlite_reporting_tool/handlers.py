@@ -5,6 +5,7 @@ from .adapters.postgres import PostgresDB
 from .adapters.script_files import ScriptFiles
 from .parameterized_scripts import (
     ParameterDefinition,
+    ParameterValidationError,
     ParameterValue,
     get_parameters,
     validate_parameters,
@@ -66,7 +67,7 @@ class Handlers:
 
     def handle_script_submitted(
         self, outfile_name: str, script_name: str, values: list[ParameterValue]
-    ) -> list[ValueError]:
+    ) -> list[ParameterValidationError]:
         """Executes script with the supplied parameter values and saves the output.
 
         Args:
@@ -79,9 +80,10 @@ class Handlers:
 
         # Validate parameter values
         validation_results = validate_parameters(
-            script_text=script_text, parameters=values
+            script_text=script_text, parameter_vals=values
         )
         if len(validation_results) > 0:
+            """
             validation_errors = []
             for validation in validation_results:
                 validation_errors.extend(
@@ -91,7 +93,8 @@ class Handlers:
                         if param.index == validation.index
                     ]
                 )
-            return validation_errors
+            """
+            return validation_results
 
         # Execute commands and write output file
         with self.db.stream_query(

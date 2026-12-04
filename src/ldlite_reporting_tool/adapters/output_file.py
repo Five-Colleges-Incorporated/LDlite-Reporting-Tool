@@ -57,5 +57,5 @@ class LocalOutputFile(OutputFile):
             The buffer interface to stream query output.
         """
         out_file_path = self.out_file_directory / out_file_name
-        with open(out_file_path, "wb") as outfile:
+        with out_file_path.open("wb") as outfile:
             outfile.writelines(rows)

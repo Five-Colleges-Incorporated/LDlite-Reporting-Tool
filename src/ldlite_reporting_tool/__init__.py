@@ -1,4 +1,5 @@
 """A local interface for executing parameterized SQL queries."""
+from __future__ import annotations
 
 import logging
 import os
@@ -7,8 +8,9 @@ import tkinter as tk
 import winsound
 from datetime import datetime
 from pathlib import Path
-from tkinter import EventType, filedialog, ttk
+from tkinter import Event, filedialog, ttk
 
+import pytz
 import sv_ttk
 from tkcalendar import DateEntry
 
@@ -202,7 +204,7 @@ class ActionMenu:
 
         self.act_menu.mainloop()
 
-    def query_selected(self, *args: tuple[EventType]) -> None:
+    def query_selected(self, _args: Event[ttk.Combobox]) -> object:  # noqa: C901, PLR0915
         """Loads the selected query and creates input fields for its parameters."""
         logger.info('Query "%s" selected.', self.config_input_options.get())
         if self.param_active:
@@ -223,9 +225,9 @@ class ActionMenu:
             logger.warning(e.args[0])
             winsound.MessageBeep()
             PopupWindow(str(e.args[0]))
-            return
+            return None
         self.output_file_prompt.delete(0, len(self.output_file_prompt.get()))
-        today = datetime.today()
+        today = datetime.now(tz=pytz.timezone("US/Eastern"))
         self.output_file_prompt.insert(
             0,
             f"{query_name[:-4]}--{today.day}-{today.month}-{today.year}--{today.hour}-{today.minute}-{today.second}.tsv",
@@ -295,9 +297,9 @@ class ActionMenu:
                     width=30,
                 )
                 entry.bind(
-                    "<ButtonPress>", lambda event, x=param.index: self.file_select(x)
+                    "<ButtonPress>", lambda _event, x=param.index: self.file_select(x)
                 )
-                entry.bind("<Leave>", lambda event, e=entry: e.config(relief="raised"))
+                entry.bind("<Leave>", lambda _event, e=entry: e.config(relief="raised"))
                 self.param_objects.append(
                     {
                         "label": label,
@@ -330,6 +332,7 @@ class ActionMenu:
 
             self.param_objects[param.index]["label"].pack(side="top")
             self.param_objects[param.index]["entry"].pack(side="top", pady=5)
+        return self
 
     def file_select(self, param_index: int) -> None:
         """Opens the file dialog for SINGLE_COLUMN_CSV_NO_HEADER parameters."""
@@ -351,6 +354,7 @@ class ActionMenu:
 
     def run_query(self) -> None:
         """Tells the querier to execute the query. Triggers the save function."""
+        logger.info("Run query selected.")
         param_values = []
         script_file = self.config_input_options.get()
         output_file = self.output_file_prompt.get()
@@ -378,7 +382,7 @@ class ActionMenu:
                 outfile_name=output_file, script_name=script_file, values=param_values
             )
         except Exception as e:
-            logger.warning(e.with_traceback)
+            logger.exception(e.args)
             PopupWindow(str(e))
             return
         if len(results) > 0:
@@ -386,8 +390,8 @@ class ActionMenu:
             popup_message = "Parameter Validation Errors:\n"
             for error in results:
                 popup_message += "\n"
-                logger.warning(error.args[0])
-                popup_message += error.args[0]
+                logger.warning("Parameter Index %s: %s", error.index, error.message)
+                popup_message += f"Parameter {error.index+1}: {error.message}"
             PopupWindow(popup_message)
         else:
             logger.info("Query Results Saved as:\n\n%s", output_file)

@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 import dotenv
+import pytz
 
 from ldlite_reporting_tool import launch
 
@@ -20,7 +21,7 @@ if __name__ == "__main__":
 
     Path.mkdir(Path(os.getenv("LOG_FILE_OUTPUT_FILEPATH", "")), exist_ok=True)
 
-    start_time = datetime.now()
+    start_time = datetime.now(tz=pytz.timezone("US/Eastern"))
     log_file = "{}/LDlite Reporting - {}-{}-{}--{}-{}-{}.log".format(
         os.getenv("LOG_FILE_OUTPUT_FILEPATH"),
         start_time.year,

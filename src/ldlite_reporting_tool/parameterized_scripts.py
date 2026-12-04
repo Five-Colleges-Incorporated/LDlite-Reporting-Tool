@@ -1,10 +1,14 @@
 """Module for extracting and validating parameters from SQL scripts."""
+from __future__ import annotations
 
 import re
+from abc import abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any, LiteralString, cast
 
 
 class ParameterType(StrEnum):
@@ -32,7 +36,7 @@ class ParameterDefinition:
         The name/description to be displayed to users.
     required : bool
         Indicates if the parameter is required. True by default.
-    selectable_values : list[str]
+    selectable_values : list[str] | None
         List of possible values for dropdown parameters. None for other parameter types.
     default : any
         Default value to be assigned to the field.
@@ -48,11 +52,252 @@ class ParameterDefinition:
     defined_type: ParameterType
     description: str
     selectable_values: list[str]
+    default: Any
     required: bool = True
-    default: str | None = ""
 
-    def __lt__(self, val) -> bool:
+    def __lt__(self, val: ParameterDefinition) -> bool:
         return self.index < val.index
+
+    @abstractmethod
+    def validate(self, val: ParameterValue) -> ParameterValidationError | None:
+        """Validation method to be implemented by subclasses."""
+
+@dataclass
+class TextParameterDefinition(ParameterDefinition):
+    """Dataclass containing the values which define a text query parameter.
+
+    Attributes:
+    ----------
+    arg_name : str
+        The full text of the parameter as it appears in the script.
+    index : int
+        The position of the parameter in the script.
+    defined_type : ParameterType
+        The type of parameter.
+    description : str
+        The name/description to be displayed to users.
+    required : bool
+        Indicates if the parameter is required. True by default.
+    selectable_values : None
+        List of possible values for dropdown parameters. None for other parameter types.
+    default : any
+        Default value to be assigned to the field.
+
+    Methods:
+    -------
+    validate(val: ParameterValue) -> ParameterValidationError
+        Verify that the provided parameter value is a non-empty string.
+    """
+
+    default: str = ""
+
+    def validate(self, val: ParameterValue) -> ParameterValidationError | None:
+        """Verify that the provided parameter value is a non-empty string.
+
+        Args:
+            val (ParameterValue): The parameter value to validate.
+        """
+        if isinstance(val.value, str):
+            if val.value != "":
+                return None
+            return ParameterValidationError(message="Parameter must not be empty",
+                                            index=self.index)
+        return ParameterValidationError(message="Parameter value must be a string",
+                                        index=self.index)
+
+@dataclass
+class DateParameterDefinition(ParameterDefinition):
+    """Dataclass containing the values which define a date query parameter.
+
+    Attributes:
+    ----------
+    arg_name : str
+        The full text of the parameter as it appears in the script.
+    index : int
+        The position of the parameter in the script.
+    defined_type : ParameterType
+        The type of parameter.
+    description : str
+        The name/description to be displayed to users.
+    required : bool
+        Indicates if the parameter is required. True by default.
+    selectable_values : None
+        List of possible values for dropdown parameters. None for other parameter types.
+    default : any
+        Default value to be assigned to the field.
+
+    Methods:
+    -------
+    validate(val: ParameterValue) -> ParameterValidationError
+        Verify that the provided parameter value representats a valid date.
+    """
+
+    default: None
+
+    def validate(self, val: ParameterValue) -> ParameterValidationError | None:
+        """Verify that the provided parameter value representats a valid date.
+
+        Args:
+            val (ParameterValue): The parameter value to validate.
+        """
+        try:
+            if val.value != datetime.strptime(val.value, "%Y-%m-%d"):  # noqa: DTZ007
+                return None
+            return ParameterValidationError(message="Invalid Date", index=self.index)
+        except ValueError:
+            return ParameterValidationError(message="Invalid Date", index=self.index)
+
+@dataclass
+class FileParameterDefinition(ParameterDefinition):
+    """Dataclass containing the values which define a file query parameter.
+
+    Attributes:
+    ----------
+    arg_name : str
+        The full text of the parameter as it appears in the script.
+    index : int
+        The position of the parameter in the script.
+    defined_type : ParameterType
+        The type of parameter.
+    description : str
+        The name/description to be displayed to users.
+    required : bool
+        Indicates if the parameter is required. True by default.
+    selectable_values : None
+        List of possible values for dropdown parameters. None for other parameter types.
+    default : any
+        Default value to be assigned to the field.
+
+    Methods:
+    -------
+    validate(val: ParameterValue) -> ParameterValidationError
+        Verify provided parameter value is a non-empty path to an existing file.
+    """
+
+    default: str = ""
+
+    def validate(self, val: ParameterValue) -> ParameterValidationError | None:
+        """Verify provided parameter value is a non-empty path to an existing file.
+
+        Args:
+            val (ParameterValue): The parameter value to validate.
+        """
+        if val.value == "":
+            return ParameterValidationError(message="File name must not be empty",
+                                            index=self.index)
+
+        param_path = Path(val.value)
+        if param_path.exists():
+            return None
+        return ParameterValidationError(message="File not found", index=self.index)
+
+@dataclass
+class DropdownParameterDefinition(ParameterDefinition):
+    """Dataclass containing the values which define a dropdown query parameter.
+
+    Attributes:
+    ----------
+    arg_name : str
+        The full text of the parameter as it appears in the script.
+    index : int
+        The position of the parameter in the script.
+    defined_type : ParameterType
+        The type of parameter.
+    description : str
+        The name/description to be displayed to users.
+    required : bool
+        Indicates if the parameter is required. True by default.
+    selectable_values : list[str]
+        List of possible values for dropdown parameters. None for other parameter types.
+    default : any
+        Default value to be assigned to the field.
+
+    Methods:
+    -------
+    validate(val: ParameterValue) -> ParameterValidationError
+        Verify provided parameter value is among the list of selectable values.
+    """
+
+    default: str
+    selectable_values: list[str]
+
+    def validate(self, val: ParameterValue) -> ParameterValidationError | None:
+        """Verify provided parameter value is among the list of selectable values.
+
+        Args:
+            val (ParameterValue): The parameter value to validate.
+        """
+        if val.value in self.selectable_values:
+            return None
+        return ParameterValidationError(message="Invalid option", index=self.index)
+
+class ParamDefFactory:
+    """Factory class for ParameterDefinition subclasses.
+
+    Attributes:
+    ----------
+    _param_defs : ClassVar[dict[ParameterType, ParameterDefinition.__subclasses__]]
+        A dict mapping between ParameterType values and ParameterDefinition subclasses.
+
+    Methods:
+    -------
+    create_param_def(param_string: str, index: int) -> ParameterDefinition
+        Takes a parameter string and index and returns a ParameterDefinition of the
+        appropriate subclass
+    """
+    _param_defs = MappingProxyType({
+                ParameterType.Text: TextParameterDefinition,
+                ParameterType.Date: DateParameterDefinition,
+                ParameterType.File: FileParameterDefinition,
+                ParameterType.Dropdown: DropdownParameterDefinition
+    })
+
+    @classmethod
+    def create_param_def(cls, param_string: str, index: int) -> ParameterDefinition:
+        """Takes param string and index, returns appropriate ParameterDefinition object.
+
+        Args:
+            param_string (str): The full text of the parameter
+            index (int): The index of the parameter
+        """
+        param_split = param_string.split("__")
+        default_index = 2
+        description = param_split[0]
+        selectable_values = []
+        param_class = cls._param_defs.get(ParameterType(param_split[1]))
+
+        if param_class:
+            defined_type = ParameterType(param_split[1])
+
+            if defined_type == ParameterType.Dropdown:
+                selectable_values = param_split[default_index:]
+                if len(param_split) <= default_index:
+                    msg = (f"Dropdown parameter '{param_split[0]}'"
+                            "must have at least one selectable value.")
+                    raise ValueError(msg)
+
+            if len(param_split) > default_index:
+                default = param_split[default_index]
+            elif param_class in (TextParameterDefinition, DropdownParameterDefinition,
+                                 FileParameterDefinition):
+                default = ""
+            elif param_class == DateParameterDefinition:
+                default = None
+            else:
+                msg = f"Unknown parameter type {param_split[1]}."
+                raise ValueError(msg)
+
+            return param_class(
+                arg_name=param_string,
+                index=index,
+                defined_type=defined_type,
+                description=description,
+                selectable_values=selectable_values,
+                default=default
+            )
+
+        msg = f"Unknown parameter type {param_split[1]}."
+        raise ValueError(msg)
 
 
 @dataclass
@@ -78,7 +323,7 @@ class ParameterValue:
     description: str
     value: str
 
-    def __lt__(self, val) -> bool:
+    def __lt__(self, val: ParameterValue) -> bool:
         return self.index < val.index
 
 
@@ -106,138 +351,57 @@ def get_parameters(script_text: str) -> list[ParameterDefinition]:
     """
     raw_param_list = re.findall(r"\%\(.*?\)s", script_text)
     parsed_params = []
+
     for i, raw_param in enumerate(raw_param_list):
         param_string = raw_param[2:-2]
-        param_split = param_string.split("__")
-        index = i
-        defined_type = ParameterType
-        default_index = 2
-        selectable_values = None
-        default = ""
-        if param_split[1] == "TEXT":
-            defined_type = ParameterType.Text
-            if len(param_split) > default_index:
-                default = param_split[default_index]
-        elif param_split[1] == "DATE":
-            default = None
-            defined_type = ParameterType.Date
-            if len(param_split) > default_index:
-                default = param_split[default_index]
-        elif param_split[1] == "SINGLE_COLUMN_CSV_NO_HEADER":
-            defined_type = ParameterType.File
-        elif param_split[1] == "DROPDOWN":
-            defined_type = ParameterType.Dropdown
-            selectable_values = param_split[default_index:]
-            if len(param_split) <= default_index:
-                msg = (f"Dropdown parameter '{param_split[0]}'"
-                       "must have at least one selectable value.")
-                raise ValueError(msg)
-            default = param_split[default_index]
-        else:
-            msg = f"Unknown parameter type {param_split[1]}."
-            raise ValueError(msg)
-        description = param_split[0]
         parsed_params.append(
-            ParameterDefinition(
-                arg_name=param_string,
-                index=index,
-                defined_type=defined_type,
-                description=description,
-                selectable_values=selectable_values,
-                default=default,
-            )
-        )
+            ParamDefFactory.create_param_def(
+                param_string=param_string, index=i))
+
     return parsed_params
 
 
 def validate_parameters(
-    script_text: str, parameters: list[ParameterValue]
+    script_text: str, parameter_vals: list[ParameterValue]
 ) -> list[ParameterValidationError]:
     """Validate parameter values against the parameters extracted from a script.
 
     Args:
-        script_text (str) : The SQL script to validate against.
-        parameters (list[ParameterValue]) : The list of parameter values to validate.
+        script_text (str) : SQL script to validate against.
+        parameter_vals (list[ParameterValue]) : List of parameter values to validate.
     """
     parameter_def_list = get_parameters(script_text)
 
     validation = []
     indexes = []
-    for parameter in parameters:
-        parameter_def = [i for i in parameter_def_list if i.index == parameter.index]
-        if len(parameter_def) == 0:
+    for parameter_val in parameter_vals:
+        param_def = [i for i in parameter_def_list if i.index == parameter_val.index]
+        if len(param_def) == 0:
             validation.append(
                 ParameterValidationError(
-                    message=f"No parameter found with index {parameter.index}",
-                    index=parameter.index,
+                    message=f"No parameter found with index {parameter_val.index}",
+                    index=parameter_val.index,
                 )
             )
-        elif parameter.index in indexes:
+        elif parameter_val.index in indexes:
             validation.append(
                 ParameterValidationError(
-                    message=f"Duplicate parameter with index {parameter.index}",
-                    index=parameter.index,
+                    message=f"Duplicate parameter with index {parameter_val.index}",
+                    index=parameter_val.index,
                 )
             )
-        elif len(parameter_def) > 1:
+        elif len(param_def) > 1:
             validation.append(
                 ParameterValidationError(
-                    message="Duplicate index", index=parameter.index
+                    message="Duplicate index", index=parameter_val.index
                 )
             )
-        elif parameter_def[0].defined_type == ParameterType.Date:
-            try:
-                if parameter.value != datetime.strptime(parameter.value, "%Y-%m-%d"):
-                    indexes.append(parameter.index)
-                    continue
-                validation.append(
-                    ParameterValidationError(
-                        message="Invalid Date", index=parameter.index
-                    )
-                )
-            except ValueError:
-                validation.append(
-                    ParameterValidationError(
-                        message="Invalid Date", index=parameter.index
-                    )
-                )
-        elif parameter_def[0].defined_type == ParameterType.Dropdown:
-            if parameter.value in parameter_def[0].selectable_values:
-                indexes.append(parameter.index)
-                continue
-            validation.append(
-                ParameterValidationError(
-                    message="Invalid option", index=parameter.index
-                )
-            )
-        elif parameter_def[0].defined_type == ParameterType.File:
-            param_path = Path(parameter.value)
-            if param_path.exists():
-                indexes.append(parameter.index)
-                continue
-            validation.append(
-                ParameterValidationError(
-                    message="File not found", index=parameter.index
-                )
-            )
-        elif parameter_def[0].defined_type == ParameterType.Text:
-            if isinstance(parameter.value, str):
-                if parameter.value != "":
-                    indexes.append(parameter.index)
-                    continue
-                validation.append(
-                    ParameterValidationError(
-                        message="Parameter must not be empty", index=parameter.index
-                    )
-                )
-            else:
-                validation.append(
-                    ParameterValidationError(
-                        message="Parameter value must be a string",
-                        index=parameter.index,
-                    )
-                )
-        indexes.append(parameter.index)
+        else:
+            self_validation = param_def[0].validate(parameter_val)
+            if self_validation is not None:
+                validation.append(self_validation)
+
+        indexes.append(parameter_val.index)
     return validation
 
 
@@ -245,7 +409,7 @@ def prepare_sql(
     script_text: str,
     param_vals: list[ParameterValue],
     param_defs: list[ParameterDefinition],
-) -> tuple[list[str], dict]:
+) -> tuple[list[LiteralString], dict[str, list[str]|str]]:
     """Returns a list of SQL commands and a dict mapping parameters to their values.
 
     Args:
@@ -253,15 +417,17 @@ def prepare_sql(
         param_vals (list[ParameterValue]): Values for the script's parameters.
         param_defs (list[ParameterDefinition]): Definitions for the script's parameters.
     """
-    param_dict = {}
+    param_dict: dict[str, list[str]|str]= {}
     for param_val in param_vals:
         if param_defs[param_val.index].defined_type == ParameterType.File:
-            with open(file=param_val.value, encoding="UTF-8") as filereader:
+            param_path = Path(param_val.value)
+            with param_path.open("r",encoding="UTF-8") as filereader:
                 lines = [x.strip() for x in filereader]
             param_dict[param_defs[param_val.index].arg_name] = lines
         else:
             param_dict[param_defs[param_val.index].arg_name] = param_val.value
 
-    commands = [x.strip() for x in script_text.split(";") if x.strip()]
+    commands = [cast("LiteralString",
+                     x.strip()) for x in script_text.split(";") if x.strip()]
 
     return commands, param_dict
